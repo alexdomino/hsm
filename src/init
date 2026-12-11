@@ -1,0 +1,39 @@
+#!/bin/bash
+
+kernel_release=$(uname -r)
+echo "linux kernel release: ${kernel_release}"
+
+echo "mounting linux kernel filesystems (devtmpfs, proc, tmpfs and sysfs)"
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t tmpfs tmpfs /run
+mount -t sysfs sys /sys
+
+echo "adding modules to linux kernel"
+modprobe xhci-pci
+modprobe rtl8xxxu
+modprobe iwlmvm
+
+echo "waiting for wireless nic adapter to be ready"
+while [[ ! -f /sys/class/net/wlan0/mtu ]]
+do
+	sleep 1
+done
+
+echo "soft-unblocking wireless nic adapter"
+rfkill unblock wifi
+
+echo "starting wi-fi protected access client and ieee 802.1x supplicant"
+wpa_supplicant -B -c/opt/hsm/wpa_supplicant.conf -iwlan0
+
+echo "starting dhcp client"
+dhcpcd -b -4 wlan0
+
+while :
+do
+	echo "starting tcp/ip server for network communication"
+	/opt/hsm/server
+	sleep 3
+done
+
+exit 0
